@@ -48,6 +48,7 @@ struct ClaudeCredentialState: Hashable, Sendable {
         case desktop
         case swapVault
         case environment
+        case ycoding
 
         /// Log-safe source kind , NEVER the keychain service name or any token.
         var label: String {
@@ -58,6 +59,7 @@ struct ClaudeCredentialState: Hashable, Sendable {
             case .desktop: "desktop"
             case .swapVault: "swapVault"
             case .environment: "environment"
+            case .ycoding: "ycoding"
             }
         }
     }

@@ -8,6 +8,8 @@ import Foundation
 enum YCodingProviderMapping {
     static let providerToCard: [String: String] = [
         "anthropic": "claude",
+        "antigravity": "antigravity",
+        "cursor": "cursor",
         "openai": "codex",
         "openai-codex": "codex"
     ]

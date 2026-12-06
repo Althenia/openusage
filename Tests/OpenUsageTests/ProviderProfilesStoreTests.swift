@@ -110,6 +110,53 @@ final class ProviderProfilesStoreTests: XCTestCase {
         XCTAssertEqual(makeStore(defaults).profiles, [profile])
     }
 
+    func testUpdateChangesNameAndDirectoryAndPersists() throws {
+        let defaults = makeScratchDefaults("ProviderProfiles")
+        let store = makeStore(defaults)
+        try store.add(family: .claude, name: "Work", directory: "/Users/dev/claude-work")
+        let id = try XCTUnwrap(store.profiles.first?.id)
+
+        try store.update(id, name: " Office ", directory: "/Users/dev/other/")
+
+        let updated = try XCTUnwrap(makeStore(defaults).profiles.first)
+        XCTAssertEqual(updated.id, id)
+        XCTAssertEqual(updated.name, "Office")
+        XCTAssertEqual(updated.directory, "/Users/dev/other")
+    }
+
+    func testUpdateRejectsInvalidNameOrDirectoryWithoutMutatingOrSaving() throws {
+        let defaults = makeScratchDefaults("ProviderProfiles")
+        let store = makeStore(defaults)
+        try store.add(family: .claude, name: "Work", directory: "/Users/dev/claude-work")
+        try store.add(family: .claude, name: "Home", directory: "/Users/dev/other")
+        let original = store.profiles
+        let id = original[0].id
+
+        XCTAssertThrowsError(try store.update(id, name: "Renamed", directory: "/Users/dev/missing")) {
+            XCTAssertEqual($0 as? ProviderProfileError, .missingFolder)
+        }
+        XCTAssertThrowsError(try store.update(id, name: "home", directory: "/Users/dev/other")) {
+            XCTAssertEqual($0 as? ProviderProfileError, .duplicateName)
+        }
+        XCTAssertThrowsError(try store.update(id, name: "  ", directory: "/Users/dev/other")) {
+            XCTAssertEqual($0 as? ProviderProfileError, .emptyName)
+        }
+        XCTAssertEqual(store.profiles, original)
+        XCTAssertEqual(makeStore(defaults).profiles, original)
+    }
+
+    func testDirectoryExpandsLeadingTilde() throws {
+        let home = NSHomeDirectory()
+        let store = ProviderProfilesStore(
+            defaults: makeScratchDefaults("ProviderProfiles"),
+            directoryExists: { $0 == "\(home)/claude-tilde" }
+        )
+
+        try store.add(family: .claude, name: "Tilde", directory: "  ~/claude-tilde/ \n")
+
+        XCTAssertEqual(store.profiles.first?.directory, "\(home)/claude-tilde")
+    }
+
     func testChangeDirectoryTracksPendingRelaunch() throws {
         let defaults = makeScratchDefaults("ProviderProfiles")
         try makeStore(defaults).add(family: .claude, name: "Work", directory: "/Users/dev/claude-work")

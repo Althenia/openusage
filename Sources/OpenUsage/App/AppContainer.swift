@@ -67,19 +67,15 @@ final class AppContainer {
         self.shellEnvironmentSnapshotTask = ShellEnvironmentSnapshotStore(defaults: .standard).startRefreshTask()
         // The launch account pass: which account is signed in at each family's default home. Feeds
         // the snapshot cache's account stamp and reconciles the account registry.
-        let ycoding = await YCodingProviderAssembly.make()
         let accountAssembly = await ProviderAccountAssembly.make(
-            waitsForLoginShell: true,
-            excludingYCodingFamilies: YCodingConnectionBridge.replacedLegacyFamilies
+            waitsForLoginShell: true
         )
-        let identityKeys = accountAssembly.identityKeysByCard.merging(ycoding.identityKeysByCard) { _, new in new }
+        let identityKeys = accountAssembly.identityKeysByCard
 
         let providers = ProviderCatalog.make(
             claudeCards: accountAssembly.claudeCards,
             codex: accountAssembly.codex,
-            claudeIdentityKeys: accountAssembly.identityKeysByCard,
-            excludingYCodingFamilies: YCodingConnectionBridge.replacedLegacyFamilies,
-            ycodingProviders: ycoding.providers
+            claudeIdentityKeys: accountAssembly.identityKeysByCard
         )
         let registry = WidgetRegistry.from(providers)
         let apiKeyProviders = providers.compactMap { $0 as? any APIKeyManaging }

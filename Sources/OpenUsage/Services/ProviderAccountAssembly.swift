@@ -34,8 +34,7 @@ struct ProviderAccountAssembly {
     /// launch's process environment already carries the user's exports).
     static func make(
         defaults preferences: AppPreferences = .standard,
-        waitsForLoginShell: Bool,
-        excludingYCodingFamilies: Set<String> = []
+        waitsForLoginShell: Bool
     ) async -> ProviderAccountAssembly {
         // The identity read needs the login shell's exports (CLAUDE_CONFIG_DIR/CODEX_HOME name the
         // default homes), and it reads them through the very same reader the provider auth stores
@@ -63,8 +62,7 @@ struct ProviderAccountAssembly {
             observer: DefaultAccountObserver(),
             accountsStore: ProviderAccountsStore(defaults: preferences),
             families: families,
-            profiles: ProviderProfilesStore.load(from: preferences),
-            excludingYCodingFamilies: excludingYCodingFamilies
+            profiles: ProviderProfilesStore.load(from: preferences)
         )
     }
 
@@ -98,13 +96,11 @@ struct ProviderAccountAssembly {
                 return url.lastPathComponent
             }
         },
-        profiles: [ProviderProfile] = [],
-        excludingYCodingFamilies: Set<String> = []
+        profiles: [ProviderProfile] = []
     ) async -> ProviderAccountAssembly {
         let codex = families.contains("codex")
             ? await makeCodexCards(observer: observer, accountsStore: accountsStore,
-                                   listDirectories: listCodexHomeDirectories, profiles: profiles,
-                                   includesYCoding: !excludingYCodingFamilies.contains("codex"))
+                                   listDirectories: listCodexHomeDirectories, profiles: profiles)
             : CodexAccountDiscovery()
         let codexCards = codex.cards
         var identityKeys = Dictionary(uniqueKeysWithValues: codexCards.map { ($0.id, $0.identity.key) })

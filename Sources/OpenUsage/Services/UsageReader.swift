@@ -54,21 +54,15 @@ public struct UsageReader {
                 _ = LoginShellEnvironment.shared.ensureCaptured()
             }.value
         }
-        let ycoding = providersOverride == nil
-            ? await YCodingProviderAssembly.make()
-            : YCodingProviderAssembly(providers: [], identityKeysByCard: [:])
         let accountAssembly = providersOverride == nil
-            ? await ProviderAccountAssembly.make(defaults: defaults, waitsForLoginShell: false,
-                                                 excludingYCodingFamilies: YCodingConnectionBridge.replacedLegacyFamilies)
+            ? await ProviderAccountAssembly.make(defaults: defaults, waitsForLoginShell: false)
             : ProviderAccountAssembly(identityKeysByCard: [:])
-        let identityKeys = accountAssembly.identityKeysByCard.merging(ycoding.identityKeysByCard) { _, new in new }
+        let identityKeys = accountAssembly.identityKeysByCard
         let providers = providersOverride ?? ProviderCatalog.make(
             defaults: defaults,
             claudeCards: accountAssembly.claudeCards,
             codex: accountAssembly.codex,
-            claudeIdentityKeys: accountAssembly.identityKeysByCard,
-            excludingYCodingFamilies: YCodingConnectionBridge.replacedLegacyFamilies,
-            ycodingProviders: ycoding.providers
+            claudeIdentityKeys: accountAssembly.identityKeysByCard
         )
         let registry = WidgetRegistry.from(providers)
         let knownIDs = Set(registry.providers.map(\.id))

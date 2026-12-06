@@ -93,6 +93,15 @@ final class ProviderProfilesStore {
         persist()
     }
 
+    func update(_ id: UUID, name: String, directory: String) throws {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        let name = try validatedName(name, family: profiles[index].family, excluding: id)
+        let path = try validatedDirectory(directory)
+        profiles[index].name = name
+        profiles[index].directory = path
+        persist()
+    }
+
     func remove(_ id: UUID) {
         profiles.removeAll { $0.id == id }
         persist()
@@ -108,7 +117,8 @@ final class ProviderProfilesStore {
     }
 
     private func validatedDirectory(_ raw: String) throws -> String {
-        let path = URL(fileURLWithPath: raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
             .standardizedFileURL.path.trimmingTrailingSlashes
         guard directoryExists(path) else { throw ProviderProfileError.missingFolder }
         return path

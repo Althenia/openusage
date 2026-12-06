@@ -7,9 +7,10 @@ struct ProfilesSettingsSection: View {
 
     @State private var draftFamily: ProviderProfile.Family?
     @State private var draftName = ""
-    @State private var draftFolder: String?
+    @State private var draftPath = ""
     @State private var renamingID: UUID?
-    @State private var renameText = ""
+    @State private var editName = ""
+    @State private var editPath = ""
     @State private var errorMessage: String?
 
     var body: some View {
@@ -53,15 +54,32 @@ struct ProfilesSettingsSection: View {
             ProviderIcon(source: .providerMark(profile.family.rawValue))
                 .frame(width: 18, height: 18)
             if renamingID == profile.id {
-                TextField("Name", text: $renameText)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { commitRename(profile) }
-                Button("Save") { commitRename(profile) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                Button("Cancel") { cancelRename() }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Name", text: $editName)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { commitEdit(profile) }
+                    HStack(spacing: 8) {
+                        TextField("Folder Path", text: $editPath)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { commitEdit(profile) }
+                        Button("Choose…") {
+                            chooseFolder(for: profile.family) { path in
+                                editPath = path
+                                errorMessage = nil
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    HStack(spacing: 8) {
+                        Button("Save") { commitEdit(profile) }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        Button("Cancel") { cancelRename() }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                    }
+                }
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(profile.family.displayName): \(profile.name)")
@@ -74,7 +92,7 @@ struct ProfilesSettingsSection: View {
                 }
                 Spacer(minLength: 8)
                 iconButton("folder", label: "Change Folder for \(profile.name)") { changeFolder(profile) }
-                iconButton("pencil", label: "Rename \(profile.name)") { startRename(profile) }
+                iconButton("pencil", label: "Edit \(profile.name)") { startRename(profile) }
                 iconButton("trash", label: "Remove \(profile.name)") { remove(profile) }
             }
         }
@@ -119,15 +137,12 @@ struct ProfilesSettingsSection: View {
             TextField("Name", text: $draftName)
                 .textFieldStyle(.roundedBorder)
             HStack(spacing: 8) {
-                Text(draftFolder.map(abbreviated) ?? "No Folder Chosen")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 8)
+                TextField("Folder Path", text: $draftPath)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { saveDraft(family) }
                 Button("Choose Folder…") {
                     chooseFolder(for: family) { path in
-                        draftFolder = path
+                        draftPath = path
                         errorMessage = nil
                     }
                 }
@@ -138,7 +153,7 @@ struct ProfilesSettingsSection: View {
                 Button("Save") { saveDraft(family) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    .disabled(draftFolder == nil)
+                    .disabled(draftPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel") { resetDraft() }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
@@ -185,7 +200,7 @@ struct ProfilesSettingsSection: View {
     private func resetDraft() {
         draftFamily = nil
         draftName = ""
-        draftFolder = nil
+        draftPath = ""
         errorMessage = nil
     }
 
@@ -237,9 +252,8 @@ struct ProfilesSettingsSection: View {
     }
 
     private func saveDraft(_ family: ProviderProfile.Family) {
-        guard let draftFolder else { return }
         do {
-            try store.add(family: family, name: draftName, directory: draftFolder)
+            try store.add(family: family, name: draftName, directory: draftPath)
             AppLog.info(.config, "profile added for \(family.rawValue)")
             resetDraft()
         } catch {
@@ -251,23 +265,25 @@ struct ProfilesSettingsSection: View {
     private func startRename(_ profile: ProviderProfile) {
         resetDraft()
         renamingID = profile.id
-        renameText = profile.name
+        editName = profile.name
+        editPath = profile.directory
     }
 
     private func cancelRename() {
         renamingID = nil
-        renameText = ""
+        editName = ""
+        editPath = ""
         errorMessage = nil
     }
 
-    private func commitRename(_ profile: ProviderProfile) {
+    private func commitEdit(_ profile: ProviderProfile) {
         do {
-            try store.rename(profile.id, to: renameText)
-            AppLog.info(.config, "profile renamed for \(profile.family.rawValue)")
+            try store.update(profile.id, name: editName, directory: editPath)
+            AppLog.info(.config, "profile updated for \(profile.family.rawValue)")
             cancelRename()
         } catch {
             errorMessage = error.localizedDescription
-            AppLog.warn(.config, "profile not renamed for \(profile.family.rawValue): \(error.localizedDescription)")
+            AppLog.warn(.config, "profile not updated for \(profile.family.rawValue): \(error.localizedDescription)")
         }
     }
 

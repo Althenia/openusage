@@ -71,6 +71,8 @@ struct ClaudeAuthStore: Sendable {
     var files: TextFileAccessing
     var keychain: KeychainAccessing
     var desktop: ClaudeDesktopAuthStore
+    var ycodingCredentials: YCodingCredentialReader
+    let includesYCodingCredentials: Bool
     var now: @Sendable () -> Date
     let desktopOrganization: String?
     let expectedIdentityKey: String?
@@ -85,6 +87,8 @@ struct ClaudeAuthStore: Sendable {
         files: TextFileAccessing = LocalTextFileAccessor(),
         keychain: KeychainAccessing = SecurityKeychainAccessor(),
         desktop: ClaudeDesktopAuthStore? = nil,
+        ycodingCredentials: YCodingCredentialReader? = nil,
+        includesYCodingCredentials: Bool = true,
         desktopOrganization: String? = nil,
         expectedIdentityKey: String? = nil,
         desktopOnly: Bool = false,
@@ -100,6 +104,8 @@ struct ClaudeAuthStore: Sendable {
         self.files = files
         self.keychain = keychain
         self.desktop = desktop ?? ClaudeDesktopAuthStore(files: files, now: now)
+        self.ycodingCredentials = ycodingCredentials ?? YCodingCredentialReader(files: files, environment: environment)
+        self.includesYCodingCredentials = includesYCodingCredentials
         self.desktopOrganization = desktopOrganization?.lowercased()
         self.expectedIdentityKey = expectedIdentityKey?.lowercased() ?? swapAccount?.identityKey
         self.desktopOnly = desktopOnly
@@ -262,7 +268,7 @@ struct ClaudeAuthStore: Sendable {
             try keychain.writeGenericPasswordForCurrentUser(service: service, value: text)
         case .keychainLegacy(let service):
             try keychain.writeGenericPassword(service: service, value: text)
-        case .desktop, .swapVault:
+        case .desktop, .swapVault, .ycoding:
             return false
         case .environment:
             return false
@@ -392,6 +398,9 @@ struct ClaudeAuthStore: Sendable {
         var candidates: [ClaudeCredentialState] = []
         if let keychain = loadKeychainCredentials() { candidates.append(keychain) }
         if let file = loadFileCredentials() { candidates.append(file) }
+        if includesYCodingCredentials, expectedIdentityKey == nil, let ycoding = loadYCodingCredentials() {
+            candidates.append(ycoding)
+        }
 
         if candidates.count > 1 {
             let labels = candidates.map(\.source.label).joined(separator: ", ")
@@ -413,6 +422,23 @@ struct ClaudeAuthStore: Sendable {
             return nil
         }
         return ClaudeCredentialState(oauth: oauth, source: .file, fullData: parsed, inferenceOnly: false)
+    }
+
+    private func loadYCodingCredentials() -> ClaudeCredentialState? {
+        do {
+            guard let accessToken = try ycodingCredentials.oauthAccessToken(integration: "anthropic") else {
+                return nil
+            }
+            return ClaudeCredentialState(
+                oauth: ClaudeOAuth(accessToken: accessToken),
+                source: .ycoding,
+                fullData: nil,
+                inferenceOnly: false
+            )
+        } catch {
+            AppLog.error(LogTag.auth("claude"), "YCoding credential database could not be read; YCoding fallback skipped")
+            return nil
+        }
     }
 
     private func loadKeychainCredentials() -> ClaudeCredentialState? {

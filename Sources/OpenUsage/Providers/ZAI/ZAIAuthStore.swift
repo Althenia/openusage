@@ -53,10 +53,12 @@ struct ZAIAuthStore: Sendable {
     static let environmentNames = ["ZAI_API_KEY", "GLM_API_KEY"]
 
     private let store: UserAPIKeyStore
+    private let ycodingCredentials: YCodingCredentialReader
 
     init(
         files: TextFileAccessing = LocalTextFileAccessor(),
-        environment: EnvironmentReading = ProcessEnvironmentReader()
+        environment: EnvironmentReading = ProcessEnvironmentReader(),
+        ycodingCredentials: YCodingCredentialReader? = nil
     ) {
         store = UserAPIKeyStore(
             configPaths: Self.configPaths,
@@ -65,9 +67,19 @@ struct ZAIAuthStore: Sendable {
             environment: environment,
             makeError: { ZAIAuthError($0) }
         )
+        self.ycodingCredentials = ycodingCredentials
+            ?? YCodingCredentialReader(files: files, environment: environment)
     }
 
-    func loadAPIKey() -> ZAIAuth? { store.loadKey().map(ZAIAuth.init(apiKey:)) }
+    func loadAPIKey() -> ZAIAuth? {
+        if let key = store.loadKey() { return ZAIAuth(apiKey: key) }
+        for integration in ["zai", "zai-coding-plan", "zhipuai", "zhipuai-coding-plan"] {
+            if let key = try? ycodingCredentials.apiKey(integration: integration) {
+                return ZAIAuth(apiKey: key)
+            }
+        }
+        return nil
+    }
     func currentAPIKey() -> String? { store.loadKey() }
     func keyStatus() -> APIKeyStatus { store.keyStatus() }
     func saveAPIKey(_ key: String) throws { try store.saveKey(key) }

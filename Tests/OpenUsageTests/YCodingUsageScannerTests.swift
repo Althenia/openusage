@@ -120,6 +120,8 @@ final class YCodingUsageScannerTests: XCTestCase {
         XCTAssertEqual(codex?.series.daily.first?.totalTokens, 20)
 
         XCTAssertEqual(YCodingProviderMapping.cardID(forYCodingProvider: "anthropic"), "claude")
+        XCTAssertEqual(YCodingProviderMapping.cardID(forYCodingProvider: "antigravity"), "antigravity")
+        XCTAssertEqual(YCodingProviderMapping.cardID(forYCodingProvider: "cursor"), "cursor")
         XCTAssertEqual(YCodingProviderMapping.cardID(forYCodingProvider: "openai"), "codex")
         XCTAssertEqual(YCodingProviderMapping.cardID(forYCodingProvider: "openai-codex"), "codex")
         XCTAssertNil(YCodingProviderMapping.cardID(forYCodingProvider: "muse"))

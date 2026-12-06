@@ -11,6 +11,7 @@ final class AntigravityProvider: ProviderRuntime {
 
     let usageCommand: AntigravityUsageCommand
     let dbUsageScanner: AntigravityDbUsageScanner
+    let yCodingUsageScanner: YCodingUsageScanner
     let now: @Sendable () -> Date
     let pricing: @Sendable () async -> ModelPricing
 
@@ -19,11 +20,13 @@ final class AntigravityProvider: ProviderRuntime {
     init(
         usageCommand: AntigravityUsageCommand = AntigravityUsageCommand(),
         dbUsageScanner: AntigravityDbUsageScanner = AntigravityDbUsageScanner(),
+        yCodingUsageScanner: YCodingUsageScanner = .shared,
         now: @escaping @Sendable () -> Date = Date.init,
         pricing: @escaping @Sendable () async -> ModelPricing = { await ModelPricingStore.shared.current() }
     ) {
         self.usageCommand = usageCommand
         self.dbUsageScanner = dbUsageScanner
+        self.yCodingUsageScanner = yCodingUsageScanner
         self.now = now
         self.pricing = pricing
     }
@@ -60,7 +63,14 @@ final class AntigravityProvider: ProviderRuntime {
             let refreshedAt = now()
             var usageHistory: ProviderUsageHistory?
 
-            if let scan = await dbUsageScanner.scan(daysBack: 30, now: refreshedAt, pricing: await pricing()) {
+            let resolvedPricing = await pricing()
+            async let native = dbUsageScanner.scan(daysBack: 30, now: refreshedAt, pricing: resolvedPricing)
+            async let yCoding = yCodingUsageScanner.scan(cardID: provider.id, daysBack: 30, now: refreshedAt, pricing: resolvedPricing)
+            let (nativeScan, yCodingScan) = await (native, yCoding)
+            if let scan = DailyUsageAccumulator.merged([nativeScan, yCodingScan]) {
+                let note = yCodingScan != nil
+                    ? "From your Antigravity conversations and YCoding (estimated)"
+                    : Self.usageSourceNote
                 usageHistory = ProviderUsageHistory(
                     series: scan.series,
                     modelUsage: scan.modelUsage,
@@ -72,13 +82,13 @@ final class AntigravityProvider: ProviderRuntime {
                     now: refreshedAt,
                     unknownModelsByDay: scan.unknownModelsByDay,
                     modelUsage: scan.modelUsage,
-                    modelSourceNote: Self.usageSourceNote
+                    modelSourceNote: note
                 )
                 SpendTileMapper.appendUsageTrend(
                     scan.series,
                     to: &lines,
                     now: refreshedAt,
-                    note: Self.usageSourceNote
+                    note: note
                 )
             }
 

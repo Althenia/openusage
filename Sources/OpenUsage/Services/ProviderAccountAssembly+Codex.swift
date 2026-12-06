@@ -36,8 +36,7 @@ extension ProviderAccountAssembly {
         observer: DefaultAccountObserver,
         accountsStore: ProviderAccountsStore,
         listDirectories: @escaping @Sendable (String) -> [String] = CodexHomeScanner.listSubdirectories,
-        profiles: [ProviderProfile] = [],
-        includesYCoding: Bool = true
+        profiles: [ProviderProfile] = []
     ) async -> CodexAccountDiscovery {
         let homeDirectory = observer.homeDirectory()
         let swaps = CodexSwapAccount.discover(
@@ -57,10 +56,9 @@ extension ProviderAccountAssembly {
         let piScan = PiCodexLoginScanner(
             environment: observer.environment, files: observer.files, homeDirectory: observer.homeDirectory
         ).scan()
-        // Direct YCoding profiles are separate cards and must not also become native accounts.
-        let ycodingScan = includesYCoding ? YCodingCodexLoginScanner(
+        let ycodingScan = YCodingCodexLoginScanner(
             environment: observer.environment, files: observer.files, homeDirectory: observer.homeDirectory
-        ).scan() : .empty
+        ).scan()
         // Keychain can hold a different default login with no auth.json or saved Swap slot.
         let auth = CodexAuthStore(environment: observer.environment, files: observer.files,
                                   keychain: observer.keychain)

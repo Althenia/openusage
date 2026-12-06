@@ -106,6 +106,8 @@ final class CodexProvider: ProviderRuntime {
             } catch let error as CodexAuthError where error.allowsAuthFallback {
                 lastFallbackError = error
                 continue
+            } catch CodexAuthError.usageAPIKey {
+                return await localUsageFallbackSnapshot(error: CodexAuthError.usageAPIKey)
             } catch {
                 return ProviderSnapshot.error(provider: provider, error: error)
             }
@@ -114,6 +116,8 @@ final class CodexProvider: ProviderRuntime {
         if var keychainCandidate = await loadOffMainActor({ [authStore] in authStore.loadKeychainAuth() }) {
             do {
                 return try await probe(authState: &keychainCandidate)
+            } catch CodexAuthError.usageAPIKey {
+                return await localUsageFallbackSnapshot(error: CodexAuthError.usageAPIKey)
             } catch {
                 return ProviderSnapshot.error(provider: provider, error: error)
             }
@@ -122,7 +126,18 @@ final class CodexProvider: ProviderRuntime {
         if let lastFallbackError {
             return ProviderSnapshot.error(provider: provider, error: lastFallbackError)
         }
-        return ProviderSnapshot.error(provider: provider, error: CodexAuthError.notLoggedIn)
+        return await localUsageFallbackSnapshot(error: CodexAuthError.notLoggedIn)
+    }
+
+    private func localUsageFallbackSnapshot(error: CodexAuthError) async -> ProviderSnapshot {
+        var result = await snapshot(mapped: CodexMappedUsage(plan: nil, lines: []))
+        guard let history = result.usageHistory,
+              history.series.daily.contains(where: { $0.totalTokens > 0 || ($0.costUSD ?? 0) > 0 })
+        else {
+            return ProviderSnapshot.error(provider: provider, error: error)
+        }
+        result.warning = error.localizedDescription
+        return result
     }
 
     /// Fetches usage for one credential, refreshing and persisting its token when it may. On return

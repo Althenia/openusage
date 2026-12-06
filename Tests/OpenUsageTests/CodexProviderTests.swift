@@ -632,6 +632,57 @@ final class CodexProviderTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testAPIKeyOnlyAuthStillSurfacesLocalUsageHistoryWithWarning() async {
+        let now = OpenUsageISO8601.date(from: "2099-02-20T16:00:00.000Z")!
+        let milliseconds = Int(OpenUsageISO8601.date(
+            from: "2099-02-20T14:00:00.000Z"
+        )!.timeIntervalSince1970 * 1000)
+        let openCodeRows = "[[\(milliseconds),0,150,\"gpt-test\",100,0,0,50,0,\"open-code-message\"]]"
+        let openCodeScanner = OpenCodeCodexUsageScanner(
+            authStore: openCodeAuthStore(
+                files: FakeFiles(["/oc/auth.json": #"{"openai":{"type":"oauth","access":"token"}}"#])
+            ),
+            sqlite: OpenCodeFakeSQLite(data: ["/oc/opencode.db": openCodeRows]),
+            databasePaths: { ["/oc/opencode.db"] }
+        )
+        let provider = CodexProvider(
+            authStore: CodexAuthStore(
+                environment: FakeEnvironment(["CODEX_HOME": "/tmp/codex-home"]),
+                files: FakeFiles(["/tmp/codex-home/auth.json": #"{"OPENAI_API_KEY":"sk-test"}"#]),
+                keychain: FakeKeychain()
+            ),
+            usageClient: CodexUsageClient(http: FakeHTTPClient(response: HTTPResponse(
+                statusCode: 200, headers: [:], body: Data("{}".utf8)
+            ))),
+            logUsageScanner: CodexLogFixture.scanner(home: nil),
+            openCodeUsageScanner: openCodeScanner,
+            yCodingUsageScanner: .isolated,
+            now: { now },
+            pricing: {
+                ModelPricing(
+                    supplement: PricingSupplement(),
+                    primary: PricingCatalog(entries: ["gpt-test": ModelRates(
+                        inputPerMillion: 1000, outputPerMillion: 3000,
+                        cacheWritePerMillion: 1000, cacheReadPerMillion: 100
+                    )]),
+                    secondary: PricingCatalog(entries: [:])
+                )
+            }
+        )
+
+        let snapshot = await provider.refresh()
+
+        XCTAssertEqual(snapshot.warning, CodexAuthError.usageAPIKey.localizedDescription)
+        XCTAssertEqual(
+            values(snapshot.lines, "Today"),
+            [
+                MetricValue(number: 0.25, kind: .dollars, estimated: true),
+                MetricValue(number: 150, kind: .count, label: "tokens")
+            ]
+        )
+    }
+
     private func values(_ lines: [MetricLine], _ label: String) -> [MetricValue]? {
         guard case .values(_, let values, _, _, _, _) = lines.first(where: { $0.label == label }) else {
             return nil

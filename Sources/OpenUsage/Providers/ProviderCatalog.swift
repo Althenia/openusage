@@ -4,21 +4,17 @@ import Foundation
 /// their runtimes here so credentials, refresh behavior, pricing, and normalization can never drift.
 @MainActor
 enum ProviderCatalog {
-    /// Families represented by direct YCoding profile cards leave YCoding credentials and history
-    /// to those cards; their native runtimes keep their own logins and usage sources.
     static func make(
         defaults preferences: AppPreferences = .standard,
         claudeCards: [ClaudeAccountCard] = [],
         codex: CodexAccountDiscovery = CodexAccountDiscovery(),
-        claudeIdentityKeys: [String: String] = [:],
-        excludingYCodingFamilies: Set<String> = [],
-        ycodingProviders: [ProviderRuntime] = []
+        claudeIdentityKeys: [String: String] = [:]
     ) -> [ProviderRuntime] {
         // Default provider order (see AGENTS.md "## Providers"): the three established providers first,
         // then every other provider alphabetically by display name.
         var providers: [ProviderRuntime]
         if claudeCards.isEmpty {
-            providers = [ClaudeProvider(includesYCodingUsage: !excludingYCodingFamilies.contains("claude"))]
+            providers = [ClaudeProvider()]
         } else {
             providers = claudeCards.map { card in
                 let identity = claudeIdentityKeys[card.id] ?? card.identityKey
@@ -46,7 +42,6 @@ enum ProviderCatalog {
                         profileConfigDirectories: card.mergedProfileDirectories
                     ),
                     logUsageScanner: scanner,
-                    includesYCodingUsage: !excludingYCodingFamilies.contains("claude"),
                     allowsUnattributedPiUsage: card.allowsUnattributedPiUsage
                 )
             }
@@ -57,10 +52,9 @@ enum ProviderCatalog {
                     additionalAuthHomes: codex.plainAuthHomes,
                     writableAuthHomes: Set(codex.plainWritableAuthHomes),
                     piCredentialSources: codex.plainPiCredentialSources,
-                    ycodingCredentialSources: excludingYCodingFamilies.contains("codex") ? [] : codex.plainYCodingCredentialSources
+                    ycodingCredentialSources: codex.plainYCodingCredentialSources
                 ),
-                logUsageScanner: CodexLogUsageScanner(additionalHomes: codex.plainAuthHomes),
-                includesYCodingUsage: !excludingYCodingFamilies.contains("codex")
+                logUsageScanner: CodexLogUsageScanner(additionalHomes: codex.plainAuthHomes)
             ))
         } else {
             providers += codex.cards.map { card in
@@ -71,17 +65,14 @@ enum ProviderCatalog {
                         additionalAuthHomes: card.authHomes,
                         writableAuthHomes: Set(card.writableAuthHomes),
                         piCredentialSources: card.piCredentialSources,
-                        ycodingCredentialSources: excludingYCodingFamilies.contains("codex") ? [] : card.ycodingCredentialSources
+                        ycodingCredentialSources: card.ycodingCredentialSources
                     ),
-                    includesYCodingUsage: !excludingYCodingFamilies.contains("codex"),
                     historyScope: .account(card.identity, codex.historyHomes, claimsPiUsage: card.claimsPiUsage)
                 )
             }
         }
         providers += [
-            CursorProvider(authStore: CursorAuthStore(
-                includesYCodingCredentials: !excludingYCodingFamilies.contains("cursor")
-            )),
+            CursorProvider(),
             AnthropicAPIProvider(),
             AntigravityProvider(),
             CopilotProvider(defaults: preferences),
@@ -94,20 +85,6 @@ enum ProviderCatalog {
             OpenRouterProvider(),
             ZAIProvider()
         ]
-        // Keep each connection next to its existing provider family. Profiles remain separate even
-        // when they belong to the same person or workspace.
-        var remaining = ycodingProviders
-        var ordered: [ProviderRuntime] = []
-        for (index, runtime) in providers.enumerated() {
-            ordered.append(runtime)
-            let family = ProviderAccountID.family(of: runtime.provider.id)
-            let nextFamily = providers.indices.contains(index + 1)
-                ? ProviderAccountID.family(of: providers[index + 1].provider.id) : nil
-            if nextFamily != family {
-                ordered += remaining.filter { ProviderAccountID.family(of: $0.provider.id) == family }
-                remaining.removeAll { ProviderAccountID.family(of: $0.provider.id) == family }
-            }
-        }
-        return ordered + remaining
+        return providers
     }
 }

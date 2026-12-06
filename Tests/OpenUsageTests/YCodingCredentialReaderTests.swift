@@ -222,4 +222,33 @@ final class YCodingCredentialReaderTests: XCTestCase {
         // The YCoding database still holds the original token, byte for byte.
         XCTAssertEqual(try reader.oauthAccessToken(integration: "cursor"), token)
     }
+
+    func testClaudeFallsBackToYCodingOAuthAndNeverWritesBack() throws {
+        let path = try fixtureDatabase(rows: [
+            row("cred-claude", "anthropic", #"{"type":"oauth","access":"ycoding-claude-token"}"#, active: 1, updated: 100)
+        ])
+        let reader = self.reader(databasePath: path)
+        let store = ClaudeAuthStore(
+            environment: FakeEnvironment(),
+            files: FakeFiles(),
+            keychain: FakeKeychain(),
+            ycodingCredentials: reader
+        )
+        let candidates = store.loadCredentialCandidates()
+        XCTAssertEqual(candidates.count, 1)
+        XCTAssertEqual(candidates.first?.source, ClaudeCredentialState.Source.ycoding)
+        XCTAssertEqual(candidates.first?.oauth.accessToken, "ycoding-claude-token")
+        let saved = try store.save(candidates[0], ifUnchanged: store.credentialGeneration())
+        XCTAssertFalse(saved)
+    }
+
+    func testZAIFallsBackToYCodingCredentials() throws {
+        let path = try fixtureDatabase(rows: [
+            row("cred-zai", "zai", #"{"type":"key","key":"ycoding-zai-key"}"#, active: 1, updated: 100)
+        ])
+        let reader = self.reader(databasePath: path)
+
+        let zaiStore = ZAIAuthStore(files: FakeFiles(), environment: FakeEnvironment(), ycodingCredentials: reader)
+        XCTAssertEqual(zaiStore.loadAPIKey()?.apiKey, "ycoding-zai-key")
+    }
 }
