@@ -318,20 +318,10 @@ final class AntigravityDbUsageScannerTests: XCTestCase {
         let sqlite = AntigravityFakeSQLite(rowsByPath: [fixture.paths[0]: [.init(index: 0, blob: blob)]])
         let scanner = AntigravityDbUsageScanner(sqlite: sqlite, conversationsDirectories: { [fixture.url.path] })
 
-        let routing = RoutingHTTPClient { request in
-            if request.url.path.contains("retrieveUserQuotaSummary") {
-                let response = #"{"groups":[{"buckets":[{"bucketId":"gemini-5h","remainingFraction":0.8}]}]}"#
-                return HTTPResponse(statusCode: 200, headers: [:], body: Data(response.utf8))
-            }
-            return HTTPResponse(statusCode: 404, headers: [:], body: Data())
-        }
-
-        let credentials = #"{"token":{"access_token":"ya29.test","refresh_token":"1//test","expiry":"2099-01-01T00:00:00Z"}}"#
-        let wrappedCredentials = "go-keyring-base64:" + Data(credentials.utf8).base64EncodedString()
+        let usageReport = #"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.8}]}]}}}"#
+        let runner = AntigravityUsageRunner(result: ProcessResult(exitCode: 0, stdout: usageReport, stderr: ""))
         let provider = AntigravityProvider(
-            authStore: AntigravityAuthStore(keychain: FakeKeychain(wrappedCredentials), files: FakeFiles()),
-            usageClient: AntigravityUsageClient(lsHTTP: routing, http: routing),
-            discovery: LanguageServerDiscovery(processRunner: EmptyProcessRunner()),
+            usageCommand: AntigravityUsageCommand(processRunner: runner, environment: { [:] }),
             dbUsageScanner: scanner,
             now: { fixedNow },
             pricing: { fixedPricing }

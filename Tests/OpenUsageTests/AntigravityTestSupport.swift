@@ -155,3 +155,41 @@ final class AntigravityFakeSQLite: SQLiteAccessing, @unchecked Sendable {
 
     func execute(path: String, sql: String) throws {}
 }
+
+final class AntigravityUsageRunner: ProcessRunning, @unchecked Sendable {
+    private let result: ProcessResult?
+    private let error: Error?
+    private(set) var calls: [(executable: String, arguments: [String], environment: [String: String])] = []
+
+    init(result: ProcessResult) {
+        self.result = result
+        self.error = nil
+    }
+
+    init(error: Error) {
+        self.result = nil
+        self.error = error
+    }
+
+    func run(
+        executable: String,
+        arguments: [String],
+        environment: [String: String],
+        timeout: TimeInterval
+    ) throws -> ProcessResult {
+        calls.append((executable, arguments, environment))
+        if let error { throw error }
+        return result ?? ProcessResult(exitCode: 1, stdout: "", stderr: "")
+    }
+}
+
+/// Serial call counter for routing handlers that must vary their response across requests.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        defer { value += 1 }
+        return value
+    }
+}

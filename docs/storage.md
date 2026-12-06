@@ -57,7 +57,7 @@ by your macOS account rather than pointing it at another location with a symlink
 
 ## Unchanged Storage
 
-- Provider credentials, user-supplied API keys, and the Antigravity token cache keep their existing
+- Provider credentials and user-supplied API keys keep their existing
   protected files or Keychain items.
 - The iCloud device identity remains Keychain-first. Its local fallback and the sync-enabled setting
   move to SQLite; the history JSON schemas, iCloud container, and file coordination remain unchanged.

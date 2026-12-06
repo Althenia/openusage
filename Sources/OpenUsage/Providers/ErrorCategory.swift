@@ -282,9 +282,6 @@ extension AntigravityError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
         case .notSignedIn: .notLoggedIn
-        case .credentialStoreUnreadable: .credentialAccess
-        case .invalidCredentialData: .authInvalid
-        case .authExpired: .authExpired
         case .unavailable: .network
         }
     }
